@@ -54,7 +54,8 @@ two acquisitions, so it is the validation step, not the inner loop.
   wheel position, or the emitter seating is suspect. **A slot scan (image the same field through
   every wheel slot with the 561 laser, then the 638) has never been done and is the most
   informative single experiment.**
-- The dyes on each base have not been confirmed to us. Ask Matteo; do not assume spectra.
+- The dye chemistry on each base has not been confirmed to us (ask Matteo), but the measured
+  channel signature of each dye is in the Cephla section below.
 
 **Exposure and gain**
 
@@ -72,6 +73,95 @@ two acquisitions, so it is the validation step, not the inner loop.
   settings; 125–400 behave similarly on G/T balance.
 - `call_reads_method: percentile`, `peak_width` 10, reads assigned to nuclei (these plates have
   nuclear spots), `sort_calls: peak`.
+
+## What Cephla (Hongquan Li) established
+
+He opened two brieflow issues on 2026-11-26 from his own measurements on this optical setup. Both
+are open with no replies: cheeseman-lab/brieflow #355 and #356. Read them; the short version:
+
+**Cause of the G/T problem.** The multi-band dichroic's reflection band for the red laser blocks
+the upper part of the T emission filter (624/40), so the T dye reads about 3.7× brighter in the G
+channel than in its own. This is a property of the dichroic plus filter pair, which is why exposure
+and laser power cannot fix it.
+
+**Measured dye signatures** on one field (rows = dye, columns = channel G, T, A, C, row max 1):
+
+| Dye | G | T | A | C |
+|---|---|---|---|---|
+| G | 1.00 | 0.09 | 0.14 | 0.07 |
+| T | 1.00 | 0.27 | 0.13 | 0.08 |
+| A | 0.15 | 0.05 | 1.00 | 0.25 |
+| C | 0.20 | 0.07 | 0.72 | 1.00 |
+
+So G and T differ only in the T-channel fraction (0.09 against 0.27), and the C dye puts 0.72 of
+its signal in A. Any setting change should be judged by whether it moves these ratios apart.
+
+**#355, calling.** brieflow's `median` caller groups reads by brightest raw channel, so it cannot
+call a dye that is brightest in its partner's channel: 0 of 57 true T spots. `percentile` with a
+strict enough `threshold_peaks` recovers it: 49 of 57 T at threshold 400, 93.4% of all matched
+spots correct, on 224 spots with reference calls from single-band filter cubes. At threshold 50,
+`percentile` also fails (0 of 58 T) because noise peaks fill its top-5% groups. This is where our
+"use percentile, threshold 200+" rule comes from. Matteo's position (2026-11-29): brieflow already
+handles this through `threshold_peaks` + `percentile`, so no code change is needed.
+
+**#356, position dependence.** The dichroic's band edges shift with angle of incidence across the
+field, so the T/G ratio of T-dye spots drifts with horizontal position (r = −0.63 over a ~4 mm
+field; G-dye spots −0.52). Pooling a whole field therefore widens each dye's cluster. He proposes
+applying the SBS illumination-correction field to the base channels before `log_filter` (brieflow
+applies it only to the segmentation image), or dividing out the within-pair ratio as a smooth
+function of position after `extract_bases`. We tried the first on Zion field A1_20: it traded T for
+G with no separability gain. The second has not been tried.
+
+**What this means for the scope session**
+
+- Cephla has ground truth we do not: reference calls from single-band filter cubes on the same
+  spots. If a single-band cube or a different dichroic can be put in the path, that is the direct
+  test of how much of the error is the dichroic.
+- Score a centre crop (`--crop 2048`) as well as the full field. If separation is clearly better in
+  the crop, position drift is a large part of the G/T overlap and ratio-vs-position correction is
+  worth doing before any more exposure tuning.
+- The slot scan below should confirm or refute the "dichroic clips 624/40" explanation directly.
+
+## Earlier measurements, in order
+
+These are the experiments behind the statements above, with their numbers.
+
+**2026-11-23, Otto cheese plate (10x, 20 ms, one cycle apart).** In focus, DAPI-aligned
+(correlation 0.99), 94.8% of spot-positive cells kept. The second cycle was dim with T at 4–12% of
+calls. log2(T/G) at spots was unimodal: no separate T population. Same base before/after was
+34–36% against 31% chance, so not stuck but not clean. Later shown to be under-exposure plus
+`threshold_peaks` 50.
+
+**2026-11-25, Squid against Nikon on the same nuclei.** Nikon tile A1 75 lies inside Squid field
+A1_20 on Zion plate 1; 508 nuclei paired by affine registration. With `threshold_peaks` 50 the
+Squid called A, C and G correctly 94–98% of the time against the Nikon base, but 93% of true T was
+called G. True-T spots were brighter in the Squid G channel than true-G spots. A classifier trained
+on the Nikon truth separated G from T only 76–80%, which is the ceiling the optics allow on that
+field regardless of caller.
+
+**2026-11-25, KC's gain test (4x, well B2, one cycle).** No T population at any gain or exposure
+tried, and 200 ms gave about 1.35× the signal of 20 ms.
+
+**2026-11-25, Cephla on the hardware.** The dichroic is the Chroma ZET408/473/545/635/750 set; its
+reflection band blocks 625–648 nm, which overlaps the 624/40 T filter. Cephla reports the same
+dichroic on another working setup, so the dichroic alone may not be the whole difference: wheel
+position, the physical part in slot 3, or emitter seating remain suspects.
+
+**2026-11-26, threshold recall on Zion A1_20 (after #355).** Raising `threshold_peaks` from 50 to
+400: T correct went from 5% to 66% (`percentile`) or 83% (`median`), G dropped to 77% / 64%, A and C
+stayed at 95–99%, and 149 of 224 nuclei kept a read. A sweep on 139 common nuclei gave G/T balanced
+accuracy of about 70% (T about 60%) at 125, 200 and 400 alike; 200 keeps the most nuclei (208 of
+224). So calling explained the 0% T, and optics cap G/T at roughly 70–80%.
+
+**2026-11-26, illumination correction on base channels.** Brieflow's SBS IC field applied to every
+channel before `log_filter` on the same field: G +7 points, T −13 points, no separability gain.
+
+**2026-12-01, KC at Whitney settings (4x, well B1, one cycle).** Balanced mix for the first time on
+this scope: A 30–33%, C 11–13%, G 27–31%, T 23–33%, against A 57% in his second gain test.
+
+**2026-12-01, before/after across one Otto cycle.** The baseline at the top of this file.
+
+**2026-12-02, 12-cycle brieflow run** on the older-settings Zion data: next section.
 
 ## Full 12-cycle result on this scope (older settings)
 
@@ -91,7 +181,8 @@ A 12-cycle run at the Whitney settings has not been done.
 
 ## Answers to the scope session's questions
 
-1. **Dyes / spectra:** not confirmed to us; ask Matteo. What is measured is in "Optics" above.
+1. **Dyes / spectra:** dye identities not confirmed to us; ask Matteo. The measured dye-by-channel
+   signature matrix is in "What Cephla established".
 2. **Known-good images or calls:** the before/after pair above is the best reference on this scope.
    There is no per-cell ground truth. Aligning 4x Squid fields to Nikon data was done once
    (`Otto3/analysis/out_zion_overlap/`) and is deliberately not part of this workflow.
