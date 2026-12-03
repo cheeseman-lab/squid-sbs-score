@@ -33,6 +33,13 @@ pip install -e /path/to/squid-sbs-score
 
 ## Use
 
+Check a few fields before committing to a run (nuclei, segmentation threshold, focus, saturation,
+spots per nucleus; prints a WARN line per broken field):
+
+```bash
+python -m squid_sbs_score.cli check --acq <acquisition folder> --fields 4 --jobs 4
+```
+
 Score a saved Squid acquisition (`<acq>/0/<well>_<fov>_0_<DAPI|MiSeq_G|T|A|C>.tiff`):
 
 ```bash
@@ -70,6 +77,12 @@ this, it shows at a glance whether there are two populations).
 | `threshold_peaks_median` | the `threshold_peaks` that gives the matched read density | context only |
 | `flags` | `saturated`, `base_mix_skewed`, `too_few_spots_for_target_density` | empty |
 
+`density_sweep` in `score.json` repeats the score at 0.05, 0.1, 0.25 and 0.5 reads per nucleus.
+The low densities keep only the brightest spots and show whether the dyes separate at all; when the
+0.5 score is near 0 but the 0.1 score is high, the spots are too dim for the target density (noise
+peaks are being called), which points at signal, not the filters. `compare` shows the 0.1 entry as
+`GT_d@0.1` and `AC_d@0.1`.
+
 The headline score is computed at a **matched read density** (default 0.5 reads per nucleus, the
 brightest peaks). Exposure and laser power rescale the peak image, so a fixed `threshold_peaks` is
 not comparable between settings; the same number of reads per nucleus is. `threshold_sweep` in
@@ -90,6 +103,8 @@ not comparable between settings; the same number of reads per nucleus is. `thres
 
 ## Limits
 
+- The nuclei threshold is Otsu on DAPI clipped at its 99.9th percentile. Unclipped, saturated debris
+  pulled it to 24,501 on one Squid field and segmented 1 nucleus.
 - Nuclei come from brieflow's watershed, not cellpose (cellpose takes about an hour per 4168² tile
   on CPU). Good enough for counting reads per nucleus, not for final analysis.
 - One cycle only: there is no alignment and no barcode mapping.

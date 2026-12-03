@@ -144,6 +144,23 @@ def cmd_score(args: argparse.Namespace) -> None:
             }
         )
 
+    density = []
+    for d in args.density_sweep:
+        d_rows, d_reads = zip(*[score_field(res, params, d, None, mix) for res in results])
+        d_reads = pd.concat([r for r in d_reads if len(r)], ignore_index=True)
+        d_pooled = summarize(d_reads, n_nuclei, mix) if len(d_reads) else {}
+        density.append(
+            {
+                "reads_per_nucleus": d,
+                "threshold_peaks_median": float(pd.DataFrame(d_rows)["threshold_peaks"].median()),
+                **{
+                    k: d_pooled.get(k, np.nan)
+                    for k in ("score", "GT_ashman_d", "AC_ashman_d", "GT_n", "AC_n", "q_median")
+                },
+                **{f"mix_{b}": d_pooled.get(f"mix_{b}", np.nan) for b in BASES},
+            }
+        )
+
     sat = {c: float(per_field[f"sat_{c}"].max()) for c in ["DAPI", *BASES]}
     flags = []
     if max(sat[b] for b in BASES) > SAT_LIMIT or per_field["spot_saturated"].max() > 0.01:
@@ -167,6 +184,7 @@ def cmd_score(args: argparse.Namespace) -> None:
         "max_saturated_pixel_fraction": sat,
         "max_spot_saturated": float(per_field["spot_saturated"].max()),
         "threshold_sweep": sweep,
+        "density_sweep": density,
         "params": vars(params),
     }
     (out / "score.json").write_text(json.dumps(result, indent=2))
@@ -213,11 +231,55 @@ def cmd_compare(args: argparse.Namespace) -> None:
                 "q_median": p["q_median"],
                 "nuclei_with_read": p["frac_nuclei_with_read"],
                 "thr": r["threshold_peaks_median"],
+                **{
+                    f"{pair}_d@{d['reads_per_nucleus']:g}": d[f"{pair}_ashman_d"]
+                    for d in r.get("density_sweep", [])
+                    if d["reads_per_nucleus"] == args.bright_density
+                    for pair in ("GT", "AC")
+                },
                 **{b: p[f"mix_{b}"] for b in BASES},
                 "flags": ",".join(r["flags"]),
             }
         )
     print(pd.DataFrame(rows).sort_values("score", ascending=False).round(3).to_string(index=False))
+
+
+def _check_field(job: tuple) -> dict:
+    from squid_sbs_score.check import check_field
+
+    acq, well, fov, crop, params, target = job
+    return {
+        "well": well,
+        "fov": fov,
+        **check_field(load_field(acq, well, fov, crop), params, target),
+    }
+
+
+def cmd_check(args: argparse.Namespace) -> None:
+    """Preflight: segmentation, saturation, focus and spot density on a few fields."""
+    from squid_sbs_score.call import CallParams
+
+    params = CallParams(nuclei_area_min=args.nuclei_area[0], nuclei_area_max=args.nuclei_area[1])
+    fields = pick_fields(list_fields(args.acq, args.wells), args.fields)
+    if not fields:
+        raise SystemExit(f"no complete fields found under {args.acq}")
+    jobs = [(args.acq, w, f, args.crop, params, args.reads_per_nucleus) for w, f in fields]
+    if args.jobs > 1:
+        with ProcessPoolExecutor(args.jobs) as pool:
+            rows = list(pool.map(_check_field, jobs))
+    else:
+        rows = [_check_field(j) for j in jobs]
+    df = pd.DataFrame(rows)
+    cols = ["well", "fov", "n_nuclei", "nuclei_threshold", "otsu_unclipped", "nuclei_area_median"]
+    cols += ["focus", "spots_per_nucleus", *[f"sat_{b}" for b in BASES]]
+    print(df[cols].round(4).to_string(index=False))
+    bad = df[df["warnings"].str.len() > 0]
+    for _, r in bad.iterrows():
+        print(f"WARN {r['well']}_{r['fov']}: " + "; ".join(r["warnings"]))
+    if args.out:
+        Path(args.out).mkdir(parents=True, exist_ok=True)
+        df.to_json(Path(args.out) / "check.json", orient="records", indent=2)
+    print(f"{len(df) - len(bad)}/{len(df)} fields pass")
 
 
 def _pair_field(job: tuple):
@@ -282,6 +344,13 @@ def main() -> None:
     )
     s.add_argument("--threshold-peaks", type=float, help="use a fixed threshold instead")
     s.add_argument("--sweep", type=float, nargs="*", default=[100, 200, 400, 800])
+    s.add_argument(
+        "--density-sweep",
+        type=float,
+        nargs="*",
+        default=[0.05, 0.1, 0.25, 0.5],
+        help="also score at these read densities; the low ones show bright-spot separation",
+    )
     s.add_argument("--peak-width", type=int, default=10)
     s.add_argument("--method", default="percentile", choices=["percentile", "median"])
     s.add_argument(
@@ -302,8 +371,24 @@ def main() -> None:
     s.add_argument("--min-nuclei", type=int, default=500, help="skip fields with fewer nuclei")
     s.add_argument("--jobs", type=int, default=1)
     s.set_defaults(func=cmd_score)
+    k = sub.add_parser("check", help="preflight: segmentation, saturation, focus, spot density")
+    k.add_argument("--acq", required=True)
+    k.add_argument("--out")
+    k.add_argument("--wells", nargs="+")
+    k.add_argument("--fields", type=int, default=4)
+    k.add_argument("--crop", type=int)
+    k.add_argument("--reads-per-nucleus", type=float, default=0.5)
+    k.add_argument("--nuclei-area", type=int, nargs=2, default=[20, 700], metavar=("MIN", "MAX"))
+    k.add_argument("--jobs", type=int, default=1)
+    k.set_defaults(func=cmd_check)
     c = sub.add_parser("compare", help="tabulate several scored acquisitions")
     c.add_argument("dirs", nargs="+")
+    c.add_argument(
+        "--bright-density",
+        type=float,
+        default=0.1,
+        help="density_sweep entry to show as the bright-spot columns",
+    )
     c.set_defaults(func=cmd_compare)
     p = sub.add_parser("pair", help="before/after same-base test across one chemistry cycle")
     p.add_argument("--before", required=True)

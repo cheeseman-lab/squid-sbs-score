@@ -36,9 +36,19 @@ class CallParams:
     nuclei_area_max: int = 700
 
 
+def nuclei_threshold(dapi: np.ndarray) -> float:
+    """Otsu threshold on smoothed DAPI, clipped at its 99.9th percentile.
+
+    Without the clip, a few hundred saturated debris pixels pull Otsu far above the nuclei (seen on
+    the Squid: threshold 24,501 and 1 nucleus, against ~2,700 and ~23,000 on a clean field).
+    """
+    smooth = ndi.gaussian_filter(dapi, 2)
+    return float(threshold_otsu(np.clip(smooth, None, np.percentile(smooth, 99.9))))
+
+
 def segment(dapi: np.ndarray, params: CallParams) -> np.ndarray:
     """Brieflow watershed nuclei on DAPI (fast stand-in for cellpose, which takes ~1 h per tile)."""
-    threshold = threshold_otsu(ndi.gaussian_filter(dapi, 2))
+    threshold = nuclei_threshold(dapi)
     return _sw.segment_nuclei(
         dapi, threshold=threshold, area_min=params.nuclei_area_min, area_max=params.nuclei_area_max
     )
