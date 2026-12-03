@@ -98,6 +98,7 @@ def cmd_score(args: argparse.Namespace) -> None:
         method=args.method,
         nuclei_area_min=args.nuclei_area[0],
         nuclei_area_max=args.nuclei_area[1],
+        position_correct=args.position_correct,
     )
     mix = dict(zip(BASES, args.expected_mix)) if args.expected_mix else None
     fields = pick_fields(list_fields(args.acq, args.wells), args.fields)
@@ -369,6 +370,11 @@ def main() -> None:
         help="nuclei area limits in px; 20 700 for 4x, 150 4000 for 10x",
     )
     s.add_argument("--min-nuclei", type=int, default=500, help="skip fields with fewer nuclei")
+    s.add_argument(
+        "--position-correct",
+        action="store_true",
+        help="divide out the across-field drift of T/G and C/A before call_reads (brieflow #356)",
+    )
     s.add_argument("--jobs", type=int, default=1)
     s.set_defaults(func=cmd_score)
     k = sub.add_parser("check", help="preflight: segmentation, saturation, focus, spot density")

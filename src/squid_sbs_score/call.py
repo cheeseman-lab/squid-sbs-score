@@ -34,6 +34,38 @@ class CallParams:
     method: str = "percentile"
     nuclei_area_min: int = 20
     nuclei_area_max: int = 700
+    position_correct: bool = False
+
+
+def correct_position(bases: pd.DataFrame, field_px: int = 4168) -> pd.DataFrame:
+    """Divide out the drift of each pair's channel ratio across the field (brieflow #356).
+
+    The multi-band dichroic's edges shift with angle across the field, so log2(T/G) and log2(C/A)
+    of the same dye drift with position. For each pair, fit log2(second/first) at every spot as a
+    quadratic in (i, j), and scale the second channel so that the fitted trend is flat at its
+    median. Both dyes of a pair drift the same way, so the fit is on all spots, with one round of
+    outlier rejection. Returns a corrected copy; call_reads is unchanged.
+    """
+    from squid_sbs_score import PAIRS
+
+    out = bases.copy()
+    wide = out.pivot_table(index="read", columns="channel", values="intensity")
+    pos = out.drop_duplicates("read").set_index("read").loc[wide.index, ["i", "j"]] / field_px
+    y, x = pos["i"].to_numpy() - 0.5, pos["j"].to_numpy() - 0.5
+    design = np.column_stack([np.ones_like(x), x, y, x * x, y * y, x * y])
+    for a, b in PAIRS.values():
+        r = np.log2(wide[b].clip(lower=1).to_numpy() / wide[a].clip(lower=1).to_numpy())
+        keep = np.isfinite(r)
+        for _ in range(2):
+            coef, *_ = np.linalg.lstsq(design[keep], r[keep], rcond=None)
+            resid = r - design @ coef
+            mad = np.median(np.abs(resid[keep] - np.median(resid[keep]))) + 1e-9
+            keep = np.isfinite(r) & (np.abs(resid) < 3 * 1.4826 * mad)
+        trend = design @ coef
+        scale = pd.Series(2.0 ** -(trend - np.median(trend)), index=wide.index)
+        rows = out["channel"] == b
+        out.loc[rows, "intensity"] = out.loc[rows, "intensity"] * out.loc[rows, "read"].map(scale)
+    return out
 
 
 def nuclei_threshold(dapi: np.ndarray) -> float:
@@ -85,6 +117,8 @@ def call(bases: pd.DataFrame, peaks: np.ndarray, params: CallParams) -> pd.DataF
     """Run brieflow call_reads on a bases table; adds spot intensities as columns G, T, A, C."""
     if bases.empty:
         return pd.DataFrame()
+    if params.position_correct:
+        bases = correct_position(bases)
     reads = call_reads(bases, peaks_data=peaks, method=params.method)
     wide = bases.pivot_table(index="read", columns="channel", values="intensity")
     return reads.merge(wide, left_on="read", right_index=True)

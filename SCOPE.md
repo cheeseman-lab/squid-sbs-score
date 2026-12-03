@@ -97,3 +97,54 @@ Reading:
 - G/T is not resolved by any exposure (full-density GT d ≤ 1.3; ≤ 1.7 at 0.1). Exposure is not the
   G/T lever; the filters/dyes are (see the slot scan).
 - Three fields per setting and one block each: S4 needs a confirmation run before it is trusted.
+
+## Confirmation run (4 fresh fields per setting, 6 for the reference, two interleaved passes)
+
+Images: `matteo_opt/30_confirm/<setting>`. Full field, matched density 0.5 reads per nucleus:
+
+| setting | G/T ms, % | A/C ms, % | score | GT d | AC d | mix G/T/A/C | nuclei with read |
+|---|---|---|---|---|---|---|---|
+| C_R | 300, 100 | 100, 90 | 0.10 | 0.47 | 0.10 | .25/.20/.44/.11 | 0.26 |
+| C_S4 | 600, 100 | 100, 90 | 0.25 | 0.25 | 2.17 | .47/.27/.11/.16 | 0.28 |
+| C_G800 | 800, 100 | 100, 90 | 0.12 | 0.12 | 2.68 | .51/.23/.07/.18 | 0.28 |
+| C_S4lowA | 600, 100 | 100, 60 | 0.27 | 0.27 | 2.69 | .51/.24/.07/.18 | 0.28 |
+
+The A/C gain from longer G/T exposure reproduces (grid S4 1.83, here 2.17–2.69), **but A falls to
+7–11% of calls** (before/after test: A ~30%). At a matched read count, brighter G/T spots push A
+spots out of the selection, which is the "setting that loses one base looks well separated" trap.
+By the base-mix rule, none of these beats the reference. At a fixed `threshold_peaks` 200, S4 gives
+2.6x more reads per nucleus than the reference (0.29 against 0.11) with similar A/C separation (3.3
+against 2.2) and worse G/T (0.53 against 0.87).
+
+Takeaway for the score: on a dim plate, the matched-density headline can reward settings that starve
+one base. Read it together with the base mix and the fixed-threshold sweep; a mix-constrained
+ranking would be a better headline.
+
+## Position (brieflow #356)
+
+- Confirmed on the slot-scan field: T/G of 561-arm bright spots against horizontal position,
+  r = −0.68 (T-like) and −0.48 (G-like); Cephla measured −0.63 / −0.52. Median T/G goes from 0.56 to
+  0.18 (T-like) and 0.25 to 0.10 (G-like) across the field, so right-edge T looks like left-edge G.
+- Centre crop (`--crop 2048`) raises G/T D for every setting: reference 0.47 → 0.74 at matched
+  density, 1.73 → 2.53 at `threshold_peaks` 400. Part of that may be signal-to-noise (the field edges
+  are dimmer), not only drift.
+- `--position-correct` (quadratic trend of each pair's log ratio over position, divided out before
+  `call_reads`) did **not** help: G/T D moved ±0.3 with no consistent sign. Even fitting the trend
+  only on the bright 561-arm spots being evaluated left D at 1.66–1.74 (from 1.68). Left in as an
+  opt-in flag so the negative result is reproducible.
+- The penta-band / 578/21 ratio separates the two 561-arm populations at D 3.1–4.3 in every
+  quarter of the field (T/G filter pair: 1.5–3.0). It is the most position-stable G/T discriminator
+  measured so far; see "Next" below.
+
+## Next
+
+1. **Spectral unmixing with a penta-band frame.** Acquire one extra 561 frame through slot 1 and
+   build a T channel from penta − k·G (− m·A for the A/C dyes that the 561 line also excites), with
+   k, m from the measured dye signatures; then call with brieflow as usual. This keeps brieflow's
+   caller and uses the one ratio that separates G/T well everywhere in the field. Needs the dye
+   signatures per slot (the slot scan gives them; Cephla's matrix covers slots 2–5 only).
+2. **A mix-constrained headline score**: e.g. per-base matched density, or the score at the
+   `threshold_peaks` where the mix is closest to expected, so exposure changes cannot win by
+   starving a base.
+3. **Ground truth.** Ask Cephla for the single-band-cube reference calls; scoring against those
+   would settle what the single-cycle score cannot.
