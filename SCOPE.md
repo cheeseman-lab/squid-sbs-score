@@ -53,9 +53,10 @@ Each laser through every wheel slot, intensities read at spots called by brieflo
   - A vs C through slots 4/5: Ashman D 3.77, so the A/C filters do separate the dyes.
   - G vs T through slots 2/3: Ashman D 1.68. A T spot is still about 2.3x brighter in slot 2 than
     in slot 3, as the handoff measured.
-  - Slot 1 (penta) / slot 2 splits the 561 spots into two clean groups (D 3.65, 31% / 69%, the same
-    at every distance from the field centre). One group is almost all G-called, the other holds
-    nearly all T calls plus half the G calls. Which group is which dye needs the dye spectra.
+  - Slot 1 (penta) / slot 2 splits the 561 spots into two clean groups (D 3.65, 31% / 69%).
+    **Corrected later (8-field unmixing set):** this is a dim-vs-bright split, not G vs T. The low
+    penta/G group sits at the dimmest G intensities; real G and T dyes are both in the high group
+    and differ only along T/G, where penta/G is flat. The penta frame carries no G/T information.
   - Using the penta image as T or G in brieflow raises G/T D a little (to ~1.1–1.2) but breaks the
     base mix (T 60% or A 5%), so it is not usable as is.
 
@@ -132,19 +133,75 @@ ranking would be a better headline.
   `call_reads`) did **not** help: G/T D moved ±0.3 with no consistent sign. Even fitting the trend
   only on the bright 561-arm spots being evaluated left D at 1.66–1.74 (from 1.68). Left in as an
   opt-in flag so the negative result is reproducible.
-- The penta-band / 578/21 ratio separates the two 561-arm populations at D 3.1–4.3 in every
-  quarter of the field (T/G filter pair: 1.5–3.0). It is the most position-stable G/T discriminator
-  measured so far; see "Next" below.
+- Per quarter of the field, T/G separates the 561-arm spots at D 1.5–3.0 against 1.68 pooled, so
+  drift does widen the clusters, but a smooth detrend did not recover it (strips hold ~140 spots;
+  noisy). (An earlier note here called penta/578 the best G/T discriminator; that split turned out to
+  be dim vs bright spots, see the slot scan.)
+
+## Within-nucleus concordance (new metric)
+
+A CRISPR-library cell carries one barcode, so at one cycle its spots should read the same base.
+`nucleus_kappa` (in `summarize`, shown by `compare`) is the chance-corrected agreement of calls
+between reads in the same nucleus. It does not depend on how channels were built or on the
+separation fit, so it is an independent check on the score. On the confirmation run: reference
+blocks 0.09–0.14, S4 0.18, G800 0.18, S4lowA 0.16; position correction no gain. So the A-starving
+exposure settings are at least not worse per call, possibly slightly better.
+
+## Penta-band unmixing: no basis
+
+8 fresh fields with the 5 standard frames plus penta under each laser (`matteo_opt/40_unmix`).
+Signatures fitted per fold from bright spots: the high-penta 561 population matches Cephla's T dye
+on the standard channels (G 1.00 / T 0.30 / A 0.14 / C 0.07 against 1.00 / 0.27 / 0.13 / 0.08), but
+the low-penta population is dim spots, not the G dye. In 2D (penta/G against T/G) the G and T dyes
+share one penta/G value and differ only in T/G. The extra frame adds nothing for G/T, so the
+unmixing code was dropped. What remains is the T-channel fraction itself (0.09 G dye against 0.27 T
+dye), measured from the dim T frame: T-frame signal-to-noise is the limit, which motivates the
+per-channel run below.
+
+## Per-channel exposure (3 fresh fields per setting, reference 6, interleaved)
+
+All earlier grids moved G with T and A with C. Moving one channel at a time (`matteo_opt/50_perchannel`):
+
+| G/T/A/C ms | score | GT d | AC d | mix G/T/A/C | kappa |
+|---|---|---|---|---|---|
+| 300/300/100/100 (ref) | 0.15 | 0.51 | 0.15 | .25/.21/.44/.10 | 0.143 |
+| 300/600/100/100 | 0.40 | 2.28 | 0.40 | .21/.37/.33/.09 | 0.203 |
+| 300/1200/100/100 | 0.49 | 2.26 | 0.49 | .10/.61/.11/.18 | 0.222 |
+| 300/2000/100/100 | 0.16 | 0.16 | 2.79 | .05/.73/.05/.18 | 0.184 |
+| 300/300/100/300 | 0.43 | 0.43 | 1.63 | .23/.15/.49/.13 | 0.186 |
+| 300/300/100/600 | 0.49 | 1.98 | 0.49 | .12/.19/.18/.51 | 0.198 |
+| 300/1200/100/300 | 0.09 | | | .12/.63/.12/.13 | 0.303 |
+
+T at 2x G and C at 3x A each fix their pair without starving a base; beyond that the bias flips
+(T 61–73%, C 51%). Kappa cannot see a systematic flip (all spots in a nucleus flip together), so
+the base mix is what rejects those.
+
+## Combined: T600 + C300 (`matteo_opt/60_combo`, fresh non-overlapping fields, interleaved)
+
+| G/T/A/C ms | fields | score | GT d | AC d | mix G/T/A/C | kappa | per-field score |
+|---|---|---|---|---|---|---|---|
+| 300/300/100/100 (ref) | 5 | 0.20 | 0.48 | 0.20 | .24/.17/.47/.12 | 0.133 | 0.00–0.21 |
+| 300/450/100/300 | 5 | 1.66 | 2.32 | 1.66 | .27/.13/.50/.11 | 0.148 | 0.33–0.65 |
+| **300/600/100/300** | 6 | **2.04** | 2.04 | 3.00 | .24/.32/.34/.10 | 0.197 | **1.23–2.07** |
+| 300/800/100/300 | 5 | 2.28 | 2.28 | 3.15 | .16/.57/.19/.09 | 0.272 | 0.11–2.35 |
+
+**Recommended single-cycle setting on this scope at 4x: G 300 ms, T 600 ms, A 100 ms, C 300 ms**
+(561 nm 100%, 638 nm 90%, gain 10). Score 10x the reference and every field above 1.2; base mix
+no further from the library than the reference (L1 0.32 both); kappa 0.133 -> 0.197; reads per
+nucleus at `threshold_peaks` 200 0.11 -> 0.19. T800 scores higher but over-calls T (57%), rejected.
+The physical reading: the dichroic clips the T filter, so T needs ~2x G's photons; C is the dim dye
+and needs ~3x A's. C is still under-called (10% against ~20% in the library); C 400 ms is the
+next small step (600 over-shot).
+
+Not yet shown: that this ranking holds for real sequencing. Next is `pair` across one Otto cycle
+at this setting against the reference, then a multi-cycle run.
 
 ## Next
 
-1. **Spectral unmixing with a penta-band frame.** Acquire one extra 561 frame through slot 1 and
-   build a T channel from penta − k·G (− m·A for the A/C dyes that the 561 line also excites), with
-   k, m from the measured dye signatures; then call with brieflow as usual. This keeps brieflow's
-   caller and uses the one ratio that separates G/T well everywhere in the field. Needs the dye
-   signatures per slot (the slot scan gives them; Cephla's matrix covers slots 2–5 only).
-2. **A mix-constrained headline score**: e.g. per-base matched density, or the score at the
-   `threshold_peaks` where the mix is closest to expected, so exposure changes cannot win by
-   starving a base.
-3. **Ground truth.** Ask Cephla for the single-band-cube reference calls; scoring against those
-   would settle what the single-cycle score cannot.
+1. **Validate T600 + C300 with `pair`** across one Otto cycle (same fields before/after), against
+   the reference setting on other fields of the same plate; then a multi-cycle run mapped to the
+   library.
+2. **C 400 ms** with T600: C is still under-called (10%).
+3. **Ground truth.** Cephla's single-band-cube reference calls would settle what single-cycle metrics
+   cannot.
+4. A mix-constrained headline score, so a setting cannot win by over- or under-calling one base.

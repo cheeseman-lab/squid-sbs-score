@@ -231,6 +231,7 @@ def cmd_compare(args: argparse.Namespace) -> None:
                 "AC_overlap": p["AC_overlap"],
                 "q_median": p["q_median"],
                 "nuclei_with_read": p["frac_nuclei_with_read"],
+                "kappa": p.get("nucleus_kappa", np.nan),
                 "thr": r["threshold_peaks_median"],
                 **{
                     f"{pair}_d@{d['reads_per_nucleus']:g}": d[f"{pair}_ashman_d"]

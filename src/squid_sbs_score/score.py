@@ -55,6 +55,33 @@ def separation(reads: pd.DataFrame, pair: str, max_points: int = 200_000) -> dic
     return out
 
 
+def nucleus_concordance(reads: pd.DataFrame) -> dict:
+    """Agreement of base calls between reads in the same nucleus, against chance.
+
+    A CRISPR-library cell carries one barcode, so at one cycle all its spots should read the same
+    base. Among nuclei with >= 2 reads, `nucleus_concordance` is the fraction of read pairs with
+    the same call, `..._chance` what the base mix alone gives, and `nucleus_kappa` the
+    chance-corrected agreement (0 = no better than chance). It does not depend on how the channels
+    were built, so it can compare settings or channel transforms that the separation score cannot.
+    Inflated by one amplicon detected as two peaks, deflated by cells with several barcodes.
+    """
+    r = reads[reads["cell"] > 0]
+    key = ["fov", "cell"] if "fov" in r.columns else ["cell"]
+    counts = r.groupby(key + ["barcode"]).size().rename("k").reset_index()
+    per_cell = counts.groupby(key)["k"].agg(n="sum", same=lambda k: float((k * (k - 1)).sum() / 2))
+    per_cell = per_cell[per_cell["n"] >= 2]
+    pairs = float((per_cell["n"] * (per_cell["n"] - 1) / 2).sum())
+    mix = r["barcode"].value_counts(normalize=True)
+    chance = float((mix**2).sum()) if len(mix) else np.nan
+    conc = float(per_cell["same"].sum() / pairs) if pairs else np.nan
+    return {
+        "nuclei_multi_read": int(len(per_cell)),
+        "nucleus_concordance": conc,
+        "nucleus_concordance_chance": chance,
+        "nucleus_kappa": (conc - chance) / (1 - chance) if pairs and chance < 1 else np.nan,
+    }
+
+
 def base_mix(reads: pd.DataFrame) -> dict:
     """Fraction of reads called as each base."""
     counts = reads["barcode"].value_counts(normalize=True)
@@ -79,6 +106,7 @@ def summarize(
         "mix_l1_vs_expected": float(sum(abs(mix[b] - expected_mix[b]) for b in BASES)),
     }
     out.update({f"mix_{b}": v for b, v in mix.items()})
+    out.update(nucleus_concordance(reads))
     for pair in PAIRS:
         out.update({f"{pair}_{k}": v for k, v in separation(reads, pair).items()})
     out["score"] = float(np.nanmin([out["GT_ashman_d"], out["AC_ashman_d"]]))

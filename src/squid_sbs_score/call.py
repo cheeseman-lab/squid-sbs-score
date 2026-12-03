@@ -119,7 +119,12 @@ def call(bases: pd.DataFrame, peaks: np.ndarray, params: CallParams) -> pd.DataF
         return pd.DataFrame()
     if params.position_correct:
         bases = correct_position(bases)
-    reads = call_reads(bases, peaks_data=peaks, method=params.method)
+    try:
+        reads = call_reads(bases, peaks_data=peaks, method=params.method)
+    except np.linalg.LinAlgError:
+        # brieflow's percentile transform inverts a per-base matrix; with too few spots of one base
+        # (e.g. a high fixed threshold) it is singular: treat as no calls, not a failed run.
+        return pd.DataFrame()
     wide = bases.pivot_table(index="read", columns="channel", values="intensity")
     return reads.merge(wide, left_on="read", right_index=True)
 
