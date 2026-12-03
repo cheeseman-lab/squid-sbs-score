@@ -196,6 +196,25 @@ next small step (600 over-shot).
 Not yet shown: that this ranking holds for real sequencing. Next is `pair` across one Otto cycle
 at this setting against the reference, then a multi-cycle run.
 
+## Expected base mix (this plate: cycle 15)
+
+Zion is read with `barcode_type: multi` (Nikon config, `cheeseman/zion-analysis`): cycles 1–12 read
+the 12-nt iBAR_2 (`prefix_map`), cycles 13–15 the first 3 nt of iBAR_1 (`prefix_recomb`). Library
+base fractions per cycle (41,906 guides): cycles 4–12 and 15 are ~0.25 each; cycle 1 is
+G .21 / T .06 / A .37 / C .36; cycle 13 is G .36 / T .37 / A .06 / C .21. Pass `--expected-mix`
+for cycles 1–3, 13 and 14.
+
+At cycle 15 (expected .25/.26/.25/.24), L1 distance of the called mix from the library:
+
+| | 0.5 reads/nucleus | 0.1 reads/nucleus |
+|---|---|---|
+| reference 300/300/100/100 | 0.44 (.24/.17/.47/.12) | 0.38 (.33/.22/.36/.09) |
+| T600 + C300 | 0.30 (.24/.32/.34/.10) | 0.24 (.31/.26/.31/.12) |
+
+So T600 + C300 is closer to the library than the reference. C is under-called in both (10–12%
+against 24%) and A takes the excess, consistent with C dye leaking into A; C 400–450 ms with T600 is
+the next test.
+
 ## Next
 
 1. **Validate T600 + C300 with `pair`** across one Otto cycle (same fields before/after), against
