@@ -295,6 +295,15 @@ over the robust noise of that image inside nuclei). 133 field-settings with >= 3
 So a truth-free, one-cycle readout can rank settings on the fixable part (signal balance, yield,
 C) but not on G/T, which exposure cannot fix anyway. Fitted on one plate at one cycle.
 
+## `optimize` command
+
+`squid-sbs-score optimize --acq <A> <B> ...` implements the readout above (`snr.py`, model in
+`snr_model.json`, fitted on all 133 field-settings). On today's folders it ranks C600 > T800+C300 >
+S4 > S2 > T600+C300 > T1200 > T450+C300 > reference; truth (correct calls per nucleus) has
+S2 0.78, C600 0.76, T800+C300 0.69, T600+C300 0.69, T450+C300 0.65, S4 0.62, T1200 0.61, reference
+0.58. It over-rates settings that raise G with T (S4), because it cannot see G/T confusion.
+This check is in-sample; the held-out numbers are in the section above.
+
 ## Next
 
 1. G/T: the remaining error is optical. Test a different dichroic or T filter, or a single-band cube.

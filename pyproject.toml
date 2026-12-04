@@ -28,6 +28,9 @@ squid-sbs-score = "squid_sbs_score.cli:main"
 package-dir = {"" = "src"}
 packages = ["squid_sbs_score"]
 
+[tool.setuptools.package-data]
+squid_sbs_score = ["*.json"]
+
 [tool.ruff]
 line-length = 100
 
@@ -37,3 +40,5 @@ pydocstyle = { convention = "google" }
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*.py" = ["D100", "D103"]
+"src/squid_sbs_score/snr.py" = ["E501"]
+"src/squid_sbs_score/cli.py" = ["E501"]

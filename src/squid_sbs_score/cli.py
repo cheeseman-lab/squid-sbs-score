@@ -284,6 +284,71 @@ def cmd_check(args: argparse.Namespace) -> None:
     print(f"{len(df) - len(bad)}/{len(df)} fields pass")
 
 
+def _snr_field(job: tuple) -> dict:
+    from squid_sbs_score.snr import channel_features
+
+    acq, well, fov, crop, params = job
+    return {"well": well, "fov": fov, **channel_features(load_field(acq, well, fov, crop), params)}
+
+
+def cmd_optimize(args: argparse.Namespace) -> None:
+    """Rank one or more acquisitions of one cycle by channel signal-to-noise; advise on exposures."""
+    from squid_sbs_score.call import CallParams
+    from squid_sbs_score.snr import MODEL, advise, predict
+
+    params = CallParams(nuclei_area_min=args.nuclei_area[0], nuclei_area_max=args.nuclei_area[1])
+    rows, tips = [], {}
+    for acq in args.acq:
+        fields = pick_fields(list_fields(acq, args.wells), args.fields)
+        if not fields:
+            raise SystemExit(f"no complete fields found under {acq}")
+        jobs = [(acq, w, f, args.crop, params) for w, f in fields]
+        if args.jobs > 1:
+            with ProcessPoolExecutor(args.jobs) as pool:
+                per_field = pd.DataFrame(list(pool.map(_snr_field, jobs)))
+        else:
+            per_field = pd.DataFrame([_snr_field(j) for j in jobs])
+        per_field = (
+            per_field.dropna(subset=["snr_G"]) if "snr_G" in per_field else per_field.iloc[:0]
+        )
+        if per_field.empty:
+            raise SystemExit(f"no field under {acq} had enough nuclei")
+        snr = {b: float(per_field[f"snr_{b}"].median()) for b in BASES}
+        sat = {b: float(per_field[f"sat_{b}"].max()) for b in BASES}
+        pred = predict(snr)
+        name = Path(acq).name if Path(acq).name != "0" else Path(acq).parent.name
+        rows.append(
+            {
+                "acquisition": name,
+                "fields": len(per_field),
+                **{f"snr_{b}": snr[b] for b in BASES},
+                "pred_correct_per_nucleus": pred["correct"],
+                "pred_C_accuracy": pred["acc_C"],
+                "pred_nuclei_called": pred["call_rate"],
+                "saturated": any(v > 1e-3 for v in sat.values()),
+            }
+        )
+        tips[name] = advise(snr, sat)
+    table = pd.DataFrame(rows).sort_values(
+        ["saturated", "pred_correct_per_nucleus"], ascending=[True, False]
+    )
+    print(table.round(3).to_string(index=False))
+    for name in table["acquisition"]:
+        print(f"\n{name}:")
+        for tip in tips[name]:
+            print(f"  - {tip}")
+    best = table.iloc[0]
+    print(f"\nBest: {best['acquisition']}" + (" (but saturated)" if best["saturated"] else ""))
+    print(
+        f"Model fitted on: {MODEL['fitted_on']}. Predictions are relative; confirm on a new chemistry."
+    )
+    if args.out:
+        Path(args.out).mkdir(parents=True, exist_ok=True)
+        (Path(args.out) / "optimize.json").write_text(
+            json.dumps({"table": table.to_dict("records"), "advice": tips}, indent=2)
+        )
+
+
 def _pair_field(job: tuple):
     from squid_sbs_score.pair import call_pair
 
@@ -388,6 +453,17 @@ def main() -> None:
     k.add_argument("--nuclei-area", type=int, nargs=2, default=[20, 700], metavar=("MIN", "MAX"))
     k.add_argument("--jobs", type=int, default=1)
     k.set_defaults(func=cmd_check)
+    o = sub.add_parser(
+        "optimize", help="one-cycle readout: rank acquisitions by channel signal-to-noise"
+    )
+    o.add_argument("--acq", required=True, nargs="+", help="one acquisition (preflight) or several")
+    o.add_argument("--out")
+    o.add_argument("--wells", nargs="+")
+    o.add_argument("--fields", type=int, default=4)
+    o.add_argument("--crop", type=int)
+    o.add_argument("--nuclei-area", type=int, nargs=2, default=[20, 700], metavar=("MIN", "MAX"))
+    o.add_argument("--jobs", type=int, default=1)
+    o.set_defaults(func=cmd_optimize)
     c = sub.add_parser("compare", help="tabulate several scored acquisitions")
     c.add_argument("dirs", nargs="+")
     c.add_argument(

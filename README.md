@@ -40,6 +40,16 @@ spots per nucleus; prints a WARN line per broken field):
 python -m squid_sbs_score.cli check --acq <acquisition folder> --fields 4 --jobs 4
 ```
 
+Rank settings from one cycle, or preflight a single acquisition (`optimize`). It measures each base
+channel's signal-to-noise at brieflow-detected spots and predicts correct calls per nucleus and C
+accuracy with a model fitted against Nikon ground truth (plate 4, cycle 15; see `SCOPE.md`). On
+settings held out of the fit it ranks correct calls per nucleus at Spearman 0.8; it does not see
+G/T confusion, which is optical on this scope. Saturated acquisitions are ranked last.
+
+```bash
+python -m squid_sbs_score.cli optimize --acq <acq A> <acq B> <acq C> --fields 4 --jobs 4
+```
+
 Score a saved Squid acquisition (`<acq>/0/<well>_<fov>_0_<DAPI|MiSeq_G|T|A|C>.tiff`):
 
 ```bash
