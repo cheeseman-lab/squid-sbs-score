@@ -215,12 +215,49 @@ So T600 + C300 is closer to the library than the reference. C is under-called in
 against 24%) and A takes the excess, consistent with C dye leaking into A; C 400–450 ms with T600 is
 the next test.
 
+## Accuracy against the Nikon truth (plate 4, cycle 15) — supersedes the proxy ranking
+
+`scripts/nikon_truth/` (run from the scope PC; paths are specific to that machine). Nikon brieflow
+cells of plate 4 that map to one library barcode with no recombination give a true cycle-15 base
+(348,631 nuclei; mix G .25 / T .26 / A .26 / C .23). Squid fields are registered to Nikon tiles by
+nuclei positions (coarse density match of one tile, neighbours from stage offsets, patch shifts ->
+affine, mutual nearest neighbour < 3.5 um): typically 60–94% of Squid nuclei paired, median 0.6 um.
+148 of 152 field-settings registered. Squid calls are brieflow `call_reads` (percentile) at
+`threshold_peaks` 200, brightest read per nucleus, as in the real config.
+
+Same cells at every setting (`70_paired`, 5 fields, 6,754 truth nuclei):
+
+| G/T/A/C ms | nuclei called | accuracy | correct per nucleus | G | T | A | C |
+|---|---|---|---|---|---|---|---|
+| 300/300/100/100 (ref) | 0.70 | 0.834 | 0.581 | 0.89 | 0.65 | 0.97 | 0.90 |
+| ref again, taken last | 0.69 | 0.836 | 0.580 | 0.89 | 0.64 | 0.98 | 0.90 |
+| 300/600/100/100 | 0.70 | 0.847 | 0.592 | 0.93 | 0.66 | 0.98 | 0.88 |
+| 300/300/100/300 | 0.74 | 0.856 | 0.631 | 0.90 | 0.66 | 0.99 | 0.96 |
+| 300/600/100/300 | 0.74 | 0.864 | 0.638 | 0.94 | 0.65 | 0.99 | 0.95 |
+| 300/600/100/400 | 0.76 | 0.871 | 0.663 | 0.94 | 0.65 | 0.99 | 0.97 |
+| **300/600/100/500** | **0.79** | **0.875** | **0.687** | 0.93 | 0.66 | 0.99 | 0.98 |
+
+- **C exposure is the real lever**: C accuracy 0.90 -> 0.98 and 9 points more nuclei called. Unpaired,
+  C 600 ms (3 fields) is at least as good (accuracy 0.867, called 0.88, C 0.97, called mix
+  .30/.20/.28/.23). The proxy had rejected C600 for "over-calling C"; that was wrong.
+- **T exposure does little**: T accuracy stays ~0.65 at every setting; T600 lifts G by ~4 points.
+  The proxy's 10x "G/T separation" gain for T600 was not an accuracy gain.
+- **T -> G is the dominant error and no exposure fixes it.** T 1200 ms trades G for T (G 0.71, T 0.86):
+  balanced G/T accuracy stays ~0.77–0.79, the optical ceiling the handoff estimated (76–80%).
+- **Raising G together with T hurts** (600/600/100/100: T 0.50).
+- Bleaching over the 13 frames is negligible (reference first vs last identical).
+- Longest exposures everywhere (900/900/600/600) call 98% of nuclei at lower accuracy (0.80).
+
+Limits: truth exists only for cells the Nikon read cleanly (~5% of nuclei); one plate, cycle 15;
+settings other than the paired ones are 2–7 different fields each.
+
+**Recommended: G 300, T 600, A 100, C 500 ms** (C 600 also supported). G/T needs optics
+(dichroic / T filter), not exposure.
+
 ## Next
 
-1. **Validate T600 + C300 with `pair`** across one Otto cycle (same fields before/after), against
-   the reference setting on other fields of the same plate; then a multi-cycle run mapped to the
-   library.
-2. **C 400 ms** with T600: C is still under-called (10%).
-3. **Ground truth.** Cephla's single-band-cube reference calls would settle what single-cycle metrics
-   cannot.
-4. A mix-constrained headline score, so a setting cannot win by over- or under-calling one base.
+1. G/T: the remaining error is optical. Test a different dichroic or T filter, or a single-band cube.
+2. With the truth labels, fit the best G/T classifier on spot intensities (and position) to see how
+   much a caller change could recover within the current optics.
+3. Check the single-cycle scorer against the 12-cycle Squid run before using it to rank anything.
+4. Confirm C 500–600 ms in a multi-cycle run.
