@@ -254,6 +254,32 @@ settings other than the paired ones are 2–7 different fields each.
 **Recommended: G 300, T 600, A 100, C 500 ms** (C 600 also supported). G/T needs optics
 (dichroic / T filter), not exposure.
 
+## Squid vs Nikon, 12 cycles, same plate (plate 1, A1–A3), no error correction
+
+`scripts/nikon_truth/p1_compare.py`, from both runs' `cells.parquet` (`pre_correction_cell_barcode_0`,
+first 12 bases against the library's 41,906 iBAR_2 12-mers).
+
+| | Nikon | Squid (old settings: G/T 120 ms gain 16, A/C 100 ms gain 16) |
+|---|---|---|
+| segmented cells | 4.09M | 5.17M |
+| cells with a 12-base read | 43.9% | 23.8% |
+| exact match, of cells with a read | **39.0%** | **4.2%** |
+| exact match, of all segmented cells | 17.1% | 1.0% |
+| within 1 mismatch (shuffled control) | 53.3% (9.3%) | 21.9% (8.2%) |
+| implied per-cycle accuracy (exact^(1/12)) | 0.924 | 0.768 |
+| largest single-mismatch error | C -> A, 22% | T -> G, 37% (G -> T 16%) |
+
+The Squid run predates the Whitney settings; a 12-cycle Squid run at current or recommended
+settings does not exist. Single-cycle truth accuracy today (0.83 reference, 0.875 best) would give
+roughly 0.83^12 = 11% and 0.875^12 = 20% if cycles were independent and all like cycle 15.
+
+## Do the single-cycle, no-truth metrics predict true accuracy? Mostly no
+
+81 fields, 23 settings: Spearman correlation of each scorer metric with Nikon-truth accuracy
+(`threshold_peaks` 200): score 0.37, G/T Ashman D 0.46, A/C Ashman D 0.11, Q median 0.44,
+nucleus kappa 0.22, base-mix distance −0.21. Only `frac_nuclei_with_read` tracks correct calls per
+nucleus (0.77), partly by construction. So the separation score should not be used to pick settings.
+
 ## Next
 
 1. G/T: the remaining error is optical. Test a different dichroic or T filter, or a single-band cube.
