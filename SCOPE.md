@@ -280,6 +280,21 @@ roughly 0.83^12 = 11% and 0.875^12 = 20% if cycles were independent and all like
 nucleus kappa 0.22, base-mix distance −0.21. Only `frac_nuclei_with_read` tracks correct calls per
 nucleus (0.77), partly by construction. So the separation score should not be used to pick settings.
 
+## Channel signal-to-noise predicts correct calls per nucleus (first test of the optimizer idea)
+
+`scripts/nikon_truth/features.py`: per field, with no truth, the signal-to-noise of each base channel
+(90th percentile of brieflow LoG/max-filtered intensity at the brightest 0.3 spots per nucleus,
+over the robust noise of that image inside nuclei). 133 field-settings with >= 300 truth nuclei.
+
+- Spearman with truth at `threshold_peaks` 200: C SNR vs correct calls per nucleus 0.84; C/A SNR
+  ratio vs C accuracy 0.74; nothing predicts T or G accuracy (<= 0.36).
+- Ridge on log SNR of the four channels plus the two within-pair ratios, settings held out
+  (8-fold by setting): correct calls per nucleus Spearman 0.79 per field and 0.82 per setting, mean
+  error 0.039 (truth sd 0.076); C accuracy 0.64 / 0.68; overall accuracy 0.28 / 0.38; T 0.32; G −0.06.
+
+So a truth-free, one-cycle readout can rank settings on the fixable part (signal balance, yield,
+C) but not on G/T, which exposure cannot fix anyway. Fitted on one plate at one cycle.
+
 ## Next
 
 1. G/T: the remaining error is optical. Test a different dichroic or T filter, or a single-band cube.
